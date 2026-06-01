@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>刀剑乱舞限锻计算</title>
+<style>
+:root {
+  --primary: #217319;
+  --primary-light: #e8f5e9;
+  --neutral: #eae8e0;
+  --secondary: #f2a811;
+  --gray-text: #888;
+  --dark: #333;
+  --white: #fff;
+  --border: #E0E0E0;
+  --green: #f2a811;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px; color: #333; background: #fbfaf5;
+  height: 100vh; overflow: hidden;
+}
+
+/* ===== App Shell ===== */
+#app { display: flex; height: 100vh; max-width: 1400px; margin: 0 auto; }
+
+/* ===== Sidebar ===== */
+#sidebar {
+  width: 180px; flex-shrink: 0; background: #fff;
+  border-right: 1px solid #eee; display: flex; flex-direction: column;
+  padding: 20px 0;
+}
+.sidebar-title {
+  font-size: 15px; font-weight: 700; color: #217319;
+  text-align: center; padding: 0 12px 16px; border-bottom: 1px solid #eee;
+  margin-bottom: 8px;
+}
+.sidebar-item {
+  display: flex; align-items: center; gap: 10px; padding: 14px 20px;
+  cursor: pointer; font-size: 14px; color: #777; transition: all 0.2s;
+  border-left: 3px solid transparent; margin: 2px 0;
+}
+.sidebar-item:hover { background: #e8f5e9; color: #217319; }
+.sidebar-item.active {
+  color: #217319; font-weight: 700; background: #e8f5e9;
+  border-left-color: #217319;
+}
+.sidebar-icon { font-size: 18px; width: 22px; text-align: center; flex-shrink: 0; }
+.sidebar-label { white-space: nowrap; }
+
+/* ===== Sidebar Toggle (mobile) ===== */
+.sidebar-toggle {
+  display: none; padding: 10px 0; cursor: pointer;
+  text-align: center; border-bottom: 1px solid #eee; margin-bottom: 6px;
+}
+.sidebar-toggle .sidebar-icon { font-size: 20px; color: #217319; width: auto; }
+
+/* ===== Sidebar Overlay ===== */
+#sidebar-overlay {
+  display: none; position: fixed; left: 0; top: 0;
+  width: 100vw; height: 100vh; background: rgba(0,0,0,0.3);
+  z-index: 199;
+}
+
+/* ===== Main Content ===== */
+#main {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  padding: 16px; min-width: 0;
+}
+#main::-webkit-scrollbar { width: 0; }
+.page { display: none; }
+.page.active { display: block; }
+
+/* Two-column layout for planning page */
+.page-columns { display: flex; gap: 16px; height: 100%; }
+.col-left { flex: 1; min-width: 0; overflow-y: auto; }
+.col-right { flex: 1; min-width: 0; overflow-y: auto; }
+.col-left::-webkit-scrollbar, .col-right::-webkit-scrollbar { width: 0; }
+
+/* ===== Cards ===== */
+.card {
+  background: #fff; border-radius: 10px; padding: 14px 16px;
+  margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.card-title {
+  font-size: 14px; font-weight: 600; margin-bottom: 8px;
+  padding-bottom: 6px; border-bottom: 2px solid #eae8e0;
+}
+.gray-card { background: #f1f0ea; }
+.gray-card .card-title { color: #555; }
+.primary-card { border: 2px solid #217319; }
+.primary-card .card-title { color: #217319; }
+.result-card { border: 2px solid #e0e0e0; }
+
+/* ===== Collapsible ===== */
+.collapsible {
+  display: flex; justify-content: space-between; align-items: center;
+  cursor: pointer; user-select: none;
+}
+.collapse-arrow { font-size: 14px; color: #217319; line-height: 1; }
+.collapse-body { overflow: hidden; }
+.collapse-body.hidden { display: none; }
+
+/* ===== Formula Toggle ===== */
+.formula-toggle { display: flex; gap: 10px; margin-bottom: 8px; }
+.toggle-btn {
+  flex: 1; height: 34px; line-height: 34px; text-align: center;
+  background: #fff; border: 2px solid #ccc; border-radius: 8px;
+  font-size: 14px; font-weight: 600; color: #aaa; cursor: pointer;
+  transition: all 0.15s;
+}
+.toggle-btn.active {
+  border-color: #217319; background: #e8f5e9; color: #217319;
+}
+.formula-detail { font-size: 12px; color: #777; }
+.formula-num { color: #217319; font-weight: 600; }
+
+/* ===== Inputs ===== */
+.input-row { display: flex; align-items: center; }
+.input-label { flex-shrink: 0; margin-right: 10px; font-size: 13px; color: #333; }
+.push-right { justify-content: space-between; }
+.orange-input {
+  width: 150px; flex-shrink: 0; height: 34px;
+  border: 2px solid #217319; border-radius: 6px;
+  padding: 0 10px; font-size: 13px; background: #e8f5e9;
+  text-align: right; outline: none;
+}
+.orange-input:focus { box-shadow: 0 0 0 2px rgba(255,140,0,0.12); }
+.gray-tip { margin-top: 6px; font-size: 11px; color: #777; }
+
+/* ===== Talisman Table ===== */
+.talisman-table { width: 100%; min-width: 0; }
+.tt-header, .tt-row { display: flex; align-items: center; padding: 4px 0; border-bottom: 1px solid #ddd; text-align: center; }
+.tt-header { font-weight: 600; color: #777; font-size: 11px; }
+.tt-th, .tt-td { flex: 1; font-size: 12px; color: #555; min-width: 0; text-align: center; }
+.tt-th.tall, .tt-td.tall { flex: 0.7; }
+.tt-td.bonus { color: #217319; font-weight: 600; }
+.tt-input {
+  width: 50px; height: 28px; border: 1px solid #ddd; border-radius: 5px;
+  padding: 0 4px; font-size: 12px; text-align: center; background: #fff; outline: none;
+}
+.tt-input:focus { border-color: #217319; }
+.tt-row.fuji { border-bottom: none; }
+.fuji-display-toggle { flex: 1; display: flex; gap: 2px; justify-content: center; }
+.fuji-opt {
+  padding: 2px 10px; border-radius: 5px; font-size: 11px; color: #aaa;
+  background: #fff; border: 1px solid #ddd; cursor: pointer; transition: all 0.15s;
+}
+.fuji-opt.active { border-color: #217319; color: #217319; background: #e8f5e9; font-weight: 600; }
+.table-note { margin-top: 6px; font-size: 11px; color: #777; }
+
+/* ===== Results ===== */
+.result-grid { display: flex; flex-wrap: wrap; padding: 4px 0 10px; }
+.r-item { width: 50%; display: flex; align-items: baseline; padding: 5px 0; }
+.r-label { font-size: 12px; color: #777; margin-right: 6px; flex-shrink: 0; }
+.r-num { font-size: 20px; font-weight: 700; color: #333; margin-right: 2px; }
+.r-num.green { color: #f2a811; }
+.r-num.highlight { color: #217319; }
+.r-unit { font-size: 11px; color: #777; }
+
+/* ===== Progress ===== */
+.progress-section { display: flex; align-items: center; padding: 4px 0 8px; }
+.progress-bar-bg { flex: 1; height: 10px; background: #e0e0e0; border-radius: 5px; overflow: hidden; }
+.progress-bar-fill {
+  height: 100%; background: linear-gradient(90deg, #217319, #f2a811);
+  border-radius: 5px; transition: width 0.3s ease;
+}
+.progress-text {
+  width: 55px; text-align: right; font-size: 12px; font-weight: 600;
+  color: #217319; margin-left: 8px;
+}
+
+/* ===== Events Table ===== */
+.ev-header, .ev-row { display: flex; align-items: center; padding: 7px 0; border-bottom: 1px solid #eee; text-align: center; }
+.ev-header { font-weight: 600; color: #777; font-size: 12px; }
+.ev-th, .ev-td { flex: 1; font-size: 12px; color: #333; }
+.ev-th.name, .ev-td.name { flex: 1.3; text-align: left; }
+.ev-td.talisman { color: #555; font-size: 11px; }
+.ev-td.bonus { color: #f2a811; font-weight: 600; }
+.ev-td.total { color: #217319; font-weight: 700; font-size: 13px; }
+.ev-row.avg {
+  border-bottom: none; background: #e8f5e9; border-radius: 6px;
+  padding: 7px 0; margin-top: 3px;
+}
+.ev-row.avg .ev-td { font-weight: 600; }
+.ev-row.avg .ev-td.name { color: #217319; }
+
+/* ===== Planning ===== */
+.kenhi-checkbox { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #555; cursor: pointer; margin: 3px 0; }
+.kenhi-checkbox input[type="checkbox"] { accent-color: #217319; width: 15px; height: 15px; cursor: pointer; }
+.picker-display {
+  display: flex; justify-content: space-between; align-items: center;
+  height: 38px; padding: 0 10px; background: #fff;
+  border: 2px solid #ccc; border-radius: 8px; font-size: 13px; color: #333;
+}
+.picker-display select { border: none; background: transparent; font-size: 13px; color: #333; outline: none; width: 100%; cursor: pointer; appearance: none; }
+.plan-table { margin-top: 3px; }
+.plan-row { display: flex; align-items: center; padding: 7px 0; border-bottom: 1px solid #eee; }
+.plan-label { flex: 1; font-size: 12px; color: #333; }
+.plan-formula { flex: 1.1; font-size: 11px; color: #777; text-align: right; margin-right: 10px; }
+.plan-val { flex: 0.5; font-size: 13px; font-weight: 600; color: #217319; text-align: right; }
+.plan-val.reached { color: #f2a811; }
+.plan-row.total {
+  border-bottom: none; background: #e8f5e9; border-radius: 6px;
+  padding: 8px 5px; margin-top: 3px;
+}
+.plan-row.total .plan-label { color: #217319; }
+.plan-row.total .plan-val { font-size: 15px; }
+.plan-row.daily-avg { border-bottom: none; padding: 5px 5px 0; }
+.plan-row.daily-avg .plan-label { color: #777; font-weight: 400; }
+.plan-row.daily-avg .plan-val { color: #555; font-size: 12px; }
+.plan-input {
+  width: 130px; flex-shrink: 0; margin-left: auto; height: 30px;
+  padding: 0 8px; background: #eae8e0; border: 2px solid #e0e0e0;
+  border-radius: 5px; font-size: 12px; color: #333; text-align: right; outline: none;
+}
+.plan-input:focus { border-color: #217319; }
+.plan-unit { font-size: 12px; color: #777; margin-left: 3px; }
+.section-header {
+  display: flex; align-items: center; padding: 10px 0 6px;
+  margin-bottom: 4px; border-bottom: 2px solid #217319;
+}
+.section-header-text { font-size: 13px; font-weight: 600; color: #217319; }
+
+/* ===== Responsive: Mobile Sidebar ===== */
+@media (max-width: 768px) {
+  #app { position: relative; }
+
+  #sidebar {
+    position: fixed; left: 0; top: 0; width: 44px; height: 100vh;
+    z-index: 200; transition: width 0.25s ease; overflow: hidden;
+    padding: 0; display: flex; flex-direction: column;
+    box-shadow: 1px 0 4px rgba(0,0,0,0.06);
+  }
+  #sidebar.expanded {
+    width: 175px; box-shadow: 2px 0 14px rgba(0,0,0,0.18);
+  }
+
+  .sidebar-toggle { display: block; flex-shrink: 0; }
+
+  .sidebar-title { display: none; }
+  #sidebar.expanded .sidebar-title {
+    display: block; font-size: 13px; padding: 0 8px 12px;
+  }
+
+  .sidebar-item {
+    padding: 14px 0; justify-content: center; border-left: none;
+    margin: 1px 0; gap: 0;
+  }
+  #sidebar.expanded .sidebar-item {
+    padding: 14px 12px; justify-content: flex-start; gap: 8px;
+  }
+  .sidebar-item.active { border-left: none; }
+  #sidebar.expanded .sidebar-item.active { border-left: 3px solid #217319; }
+
+  .sidebar-label { display: none; }
+  #sidebar.expanded .sidebar-label { display: inline; font-size: 13px; }
+
+  #main { margin-left: 44px; padding: 10px; height: 100vh; }
+  .page-columns { flex-direction: column; }
+  .col-left, .col-right { flex: none; }
+
+  #sidebar-overlay.show { display: block; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ===== 侧边导航 ===== -->
+  <nav id="sidebar">
+    <div class="sidebar-toggle" onclick="toggleSidebar()">
+      <span class="sidebar-icon">&#9776;</span>
+    </div>
+    <div class="sidebar-title">刀剑乱舞<br>限锻计算</div>
+    <div class="sidebar-item active" data-idx="0" onclick="switchTab(0)">
+      <span class="sidebar-icon">&#9733;</span><span class="sidebar-label">资源规划</span>
+    </div>
+    <div class="sidebar-item" data-idx="1" onclick="switchTab(1)">
+      <span class="sidebar-icon">&#9632;</span><span class="sidebar-label">活动统计</span>
+    </div>
+  </nav>
+  <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+  <!-- ===== 主内容区 ===== -->
+  <div id="main">
+
+    <!-- ===== 资源规划页（双栏：左=锻刀计算 + 右=资源规划） ===== -->
+    <div class="page active" id="page-planning">
+      <div class="page-columns">
+        <!-- 左栏：锻刀计算器 -->
+        <div class="col-left" id="calcCol"></div>
+        <!-- 右栏：资源规划 -->
+        <div class="col-right">
+          <div class="card gray-card">
+            <div class="card-title">月卡等级</div>
+            <div class="picker-display">
+              <select id="cardLevel" onchange="calcPlanning()">
+                <option value="0">0级（未开月卡）</option><option value="1">1级</option><option value="2">2级</option><option value="3">3级</option><option value="4">4级</option><option value="5">5级</option><option value="6">6级</option><option value="7">7级</option><option value="8">8级</option><option value="9">9级</option><option value="10">10级</option><option value="11">11级</option><option value="12">12级</option>
+              </select>
+            </div>
+            <div class="formula-detail" style="margin-top:4px">每日资源=等级×100，军备扩充每月一次</div>
+            <label class="kenhi-checkbox" style="margin-top:4px"><input type="checkbox" id="halfMonthCard" onchange="calcPlanning()"><span>半月卡（月中开卡，平均每月15天享有月卡每日，军备仍可每月领取）</span></label>
+          </div>
+          <div class="card result-card">
+            <div class="card-title">月度资源统计（30天）</div>
+            <div class="formula-detail" style="margin-bottom:4px">按照每个月一个活动进行计算</div>
+            <label class="kenhi-checkbox" style="margin-bottom:3px"><input type="checkbox" id="skipKenhi" onchange="calcPlanning()"><span>不打检非（日常-300，月常-1500砥石）</span></label>
+            <label class="kenhi-checkbox" style="margin-bottom:3px"><input type="checkbox" id="includeTalisman" onchange="calcPlanning()"><span id="talismanCheckLabel">活动计入御札折算</span></label>
+            <div class="plan-row" style="margin-bottom:3px"><span class="plan-label">每日远征</span><input class="plan-input" type="number" placeholder="自行填入" id="dailyExpedition" oninput="calcPlanning()"><span class="plan-unit">/天/类</span></div>
+            <div class="plan-table" id="planTable"></div>
+          </div>
+          <div class="card result-card">
+            <div class="card-title">限锻规划</div>
+            <div class="plan-row"><span class="plan-label">预计下次限锻</span><input class="plan-input" type="date" id="nextForgeDate" onchange="calcPlanning()" style="text-align:left;width:auto;flex:1;max-width:160px"></div>
+            <div class="formula-detail" style="margin-bottom:4px"><span id="daysUntil">距今还有 0 天</span></div>
+            <div class="plan-row"><span class="plan-label">预计天数</span><input class="plan-input" type="number" id="customDays" oninput="onCustomDaysInput()"><span class="plan-unit">天</span></div>
+            <div class="plan-row"><span class="plan-label">预计资源</span><span class="plan-formula" id="periodFormula">0天 × 0/天</span><span class="plan-val" id="periodResources">0</span></div>
+            <div class="plan-row"><span class="plan-label">可锻振数</span><span class="plan-formula" id="periodDrawsFormula">0 ÷ 700</span><span class="plan-val" id="periodDraws">0振</span></div>
+            <label class="kenhi-checkbox" style="margin:4px 0"><input type="checkbox" id="includeTalismanPeriod" onchange="calcPlanning()"><span>现有资源计入御札折算（来自锻刀计算）</span></label>
+            <div class="plan-row"><span class="plan-label">预计总资源数</span><span class="plan-formula" id="periodTotalFormula">0 + 0</span><span class="plan-val" id="periodTotalResources">0</span></div>
+            <div class="plan-row" style="margin-bottom:6px"><span class="plan-label">换算为可锻振数</span><span class="plan-formula" id="periodTotalDrawsFormula">资源0</span><span class="plan-val" id="periodTotalDraws">0振</span></div>
+            <div class="section-header"><span class="section-header-text">资源目标计算</span></div>
+            <div class="plan-row"><span class="plan-label">目标资源</span><input class="plan-input" type="number" placeholder="输入目标每类资源" id="targetResources" oninput="calcTarget()"></div>
+            <div class="plan-row"><span class="plan-label">预计天数（不含御札）</span><span class="plan-formula" id="targetFormulaNoTalisman">0 ÷ 0/天</span><span class="plan-val" id="targetDaysNoTalisman">0天</span></div>
+            <div class="formula-detail" style="margin-bottom:4px" id="targetDateNoLine"><span id="targetDateNoTalisman"></span></div>
+            <div class="plan-row"><span class="plan-label">预计天数（含御札）</span><span class="plan-formula" id="targetFormulaWithTalisman">0 ÷ 0/天</span><span class="plan-val" id="targetDaysWithTalisman">0天</span></div>
+            <div class="formula-detail" id="targetDateWithLine"><span id="targetDateWithTalisman"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 活动统计页 ===== -->
+    <div class="page" id="page-events">
+      <div class="card gray-card">
+        <div class="card-title collapsible" onclick="toggleCollapse('eventsFormula')">
+          <span>限锻公式</span>
+          <span class="collapse-arrow" id="arrowEventsFormula">▼</span>
+        </div>
+        <div class="collapse-body" id="bodyEventsFormula">
+          <div class="formula-toggle" id="formulaToggleEvents"></div>
+          <div class="formula-detail"><span>每锻消耗各类资源各</span><span class="formula-num" id="costLabelEvents">700</span></div>
+        </div>
+      </div>
+      <div class="card result-card">
+        <div class="card-title">活动奖励统计</div>
+        <div class="formula-detail" style="margin-bottom:8px;white-space:pre-line">每次活动资源数据可能有波动，仅做参考
+御札一套(梅竹松富士各1)=17振 · 一组(梅竹松各1)=6振，富士按60显现积分计算</div>
+        <div class="ev-header"><span class="ev-th name">活动</span><span class="ev-th">资源(每类)</span><span class="ev-th">御札</span><span class="ev-th">资源可锻</span><span class="ev-th">御札加成</span><span class="ev-th">合计</span></div>
+        <div id="eventsTable"></div>
+        <div id="eventsAvg"></div>
+      </div>
+      <div class="card result-card">
+        <div class="card-title">其他活动</div>
+        <div class="ev-header"><span class="ev-th name">活动</span><span class="ev-th">资源(每类)</span><span class="ev-th">御札</span><span class="ev-th">资源可锻</span><span class="ev-th">御札加成</span><span class="ev-th">合计</span></div>
+        <div id="otherEventsTable"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+// ===== 常量 =====
+const PITY = 5000, PPD = 5, STORAGE_KEY = 'tkrb_calc';
+let globalTalismanResources = 0;
+function talismanBonus(d) { return d - PPD; }
+
+// ===== 工具 =====
+const $ = id => document.getElementById(id);
+function save() {
+  const d = {
+    cost: state.costPerDraw, fujiD: state.fujiDisplay,
+    pFold: state.planFold, eFold: state.eventsFold,
+    minRes: $('minResources').value, plum: $('plum').value,
+    bamboo: $('bamboo').value, pine: $('pine').value, fuji: $('fuji').value,
+    pts: $('currentPoints').value, cardLv: $('cardLevel').value,
+    skipK: $('skipKenhi').checked, halfM: $('halfMonthCard').checked,
+    incT: $('includeTalisman').checked, incTP: $('includeTalismanPeriod').checked,
+    forgeDt: $('nextForgeDate').value, cDays: $('customDays').value,
+    cDaysEdit: state.customDaysEdited, tgtRes: $('targetResources').value,
+    exp: $('dailyExpedition').value,
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!d) return;
+    const s = state;
+    s.costPerDraw = d.cost ?? 700; s.fujiDisplay = d.fujiD ?? 60;
+    s.planFold = d.pFold ?? false; s.eventsFold = d.eFold ?? false;
+    s.customDaysEdited = d.cDaysEdit ?? false;
+
+    const inputs = { minRes:'minResources', plum:'plum', bamboo:'bamboo',
+      pine:'pine', fuji:'fuji', pts:'currentPoints', cardLv:'cardLevel',
+      forgeDt:'nextForgeDate', cDays:'customDays', tgtRes:'targetResources',
+      exp:'dailyExpedition' };
+    for (const [k, id] of Object.entries(inputs)) {
+      if (d[k] != null) $(id).value = d[k];
+    }
+
+    const checks = { skipK:'skipKenhi', halfM:'halfMonthCard',
+      incT:'includeTalisman', incTP:'includeTalismanPeriod' };
+    for (const [k, id] of Object.entries(checks)) {
+      $(id).checked = d[k] ?? false;
+    }
+  } catch(e) {}
+}
+
+// ===== 状态 =====
+const state = { costPerDraw: 700, fujiDisplay: 60, planFold: false, eventsFold: false, customDaysEdited: false };
+
+// ===== Tab 切换 =====
+function switchTab(idx) {
+  ['page-planning','page-events'].forEach((id,i) => $(id).classList.toggle('active', i===idx));
+  document.querySelectorAll('#sidebar .sidebar-item').forEach((el,i) => el.classList.toggle('active', i===idx));
+  if (idx === 1) renderEvents();
+  // 移动端切换后收起侧边栏
+  if (window.innerWidth <= 768) collapseSidebar();
+  save();
+}
+
+// ===== 侧边栏伸缩（移动端） =====
+function toggleSidebar() {
+  const sb = $('sidebar'), ov = $('sidebar-overlay');
+  sb.classList.toggle('expanded');
+  ov.classList.toggle('show');
+}
+function collapseSidebar() {
+  $('sidebar').classList.remove('expanded');
+  $('sidebar-overlay').classList.remove('show');
+}
+
+// ===== 折叠 =====
+const FOLD_MAP = {
+  eventsFormula: ['bodyEventsFormula','arrowEventsFormula','eventsFold'],
+  planFormula: ['bodyPlanFormula','arrowPlanFormula','planFold'],
+};
+function toggleCollapse(key) {
+  const [bid, aid, prop] = FOLD_MAP[key];
+  const b = $(bid), a = $(aid);
+  const hidden = b.classList.toggle('hidden');
+  a.textContent = hidden ? '▶' : '▼';
+  state[prop] = hidden;
+  save();
+}
+
+// ===== 公式按钮组 =====
+function buildFormulaToggle(cntId, activeVal) {
+  const c = $(cntId); c.innerHTML = '';
+  [600,700].forEach(v => {
+    const b = document.createElement('div');
+    b.className = 'toggle-btn' + (v===activeVal?' active':'');
+    b.textContent = v; b.onclick = () => setCost(v);
+    c.appendChild(b);
+  });
+}
+function buildFujiToggle() {
+  const c = $('fujiToggle'); c.innerHTML = '';
+  [35,60].forEach(v => {
+    const b = document.createElement('span');
+    b.className = 'fuji-opt' + (v===state.fujiDisplay?' active':'');
+    b.textContent = v;
+    b.onclick = () => { state.fujiDisplay = v; buildFujiToggle(); $('fujiBonus').textContent = v-5; runCalc(); };
+    c.appendChild(b);
+  });
+}
+function setCost(v) {
+  state.costPerDraw = v;
+  buildFormulaToggle('formulaTogglePlan', v);
+  buildFormulaToggle('formulaToggleEvents', v);
+  $('costLabelPlan').textContent = v;
+  $('costLabelEvents').textContent = v;
+  runCalc(); renderEvents(); calcPlanning();
+}
+
+// ===== 锻刀计算器（左栏） =====
+function runCalc() {
+  const cost = state.costPerDraw;
+  const minRes = +$('minResources').value || 0;
+  const qty = [
+    { qty: +$('plum').value||0, disp: 10 },
+    { qty: +$('bamboo').value||0, disp: 15 },
+    { qty: +$('pine').value||0, disp: 20 },
+    { qty: +$('fuji').value||0, disp: state.fujiDisplay },
+  ];
+  let bonus = 0;
+  qty.forEach(t => { if(t.qty>0) bonus += Math.floor(talismanBonus(t.disp)*t.qty/PPD); });
+  const resDraws = Math.floor(minRes/cost);
+  const totalDraws = resDraws + bonus;
+  const cur = Math.min(+$('currentPoints').value||0, PITY);
+  const drawn = Math.floor(cur/PPD);
+  const remaining = Math.ceil((PITY-cur)/PPD);
+  const pct = Math.round(cur/PITY*1000)/10;
+
+  $('resourceDraws').textContent = resDraws;
+  $('talismanBonusDraws').textContent = bonus;
+  $('totalDraws').textContent = totalDraws;
+  $('drawnCount').textContent = drawn;
+  $('remainingDraws').textContent = remaining;
+  $('progressPercent').textContent = pct+'%';
+  $('progressFill').style.width = pct+'%';
+
+  if (totalDraws > 1000) {
+    $('gapLabel').textContent = '已超出保底';
+    $('gapNum').textContent = totalDraws-1000;
+    $('gapNum').className = 'r-num green';
+  } else {
+    $('gapLabel').textContent = '保底还需';
+    $('gapNum').textContent = Math.max(0, Math.ceil((PITY - totalDraws*PPD)/PPD));
+    $('gapNum').className = 'r-num highlight';
+  }
+  globalTalismanResources = bonus * cost;
+  calcTarget();
+  calcPeriod();
+  save();
+}
+
+// ===== 构建左栏计算器 =====
+function buildCalc() {
+  $('calcCol').innerHTML = `
+    <div class="card gray-card" style="margin-bottom:10px">
+      <div class="card-title collapsible" onclick="toggleCollapse('planFormula')">
+        <span>限锻公式</span>
+        <span class="collapse-arrow" id="arrowPlanFormula">▼</span>
+      </div>
+      <div class="collapse-body" id="bodyPlanFormula">
+        <div class="formula-toggle" id="formulaTogglePlan"></div>
+        <div class="formula-detail"><span>每锻消耗各类资源各</span><span class="formula-num" id="costLabelPlan">700</span><span>，活动御札折算使用</span></div>
+      </div>
+    </div>
+    <div class="card gray-card" style="margin-bottom:10px">
+      <div class="card-title">资源数量</div>
+      <div class="input-row push-right">
+        <span class="input-label">木炭/玉钢/冷却材/砥石</span>
+        <input class="orange-input" type="number" placeholder="输入最小值" id="minResources" oninput="runCalc()" style="width:130px;font-size:12px">
+      </div>
+    </div>
+    <div class="card gray-card" style="margin-bottom:10px">
+      <div class="card-title">御札加成</div>
+      <div class="talisman-table">
+        <div class="tt-header"><span class="tt-th tall">御札</span><span class="tt-th">显现积分</span><span class="tt-th">积分加成</span><span class="tt-th">数量</span></div>
+        <div class="tt-row"><span class="tt-td tall">梅</span><span class="tt-td">10</span><span class="tt-td bonus">5</span><span class="tt-td"><input class="tt-input" type="number" placeholder="0" id="plum" oninput="runCalc()"></span></div>
+        <div class="tt-row"><span class="tt-td tall">竹</span><span class="tt-td">15</span><span class="tt-td bonus">10</span><span class="tt-td"><input class="tt-input" type="number" placeholder="0" id="bamboo" oninput="runCalc()"></span></div>
+        <div class="tt-row"><span class="tt-td tall">松</span><span class="tt-td">20</span><span class="tt-td bonus">15</span><span class="tt-td"><input class="tt-input" type="number" placeholder="0" id="pine" oninput="runCalc()"></span></div>
+        <div class="tt-row fuji">
+          <span class="tt-td tall">富士</span>
+          <div class="fuji-display-toggle" id="fujiToggle"></div>
+          <span class="tt-td bonus" id="fujiBonus">55</span>
+          <span class="tt-td"><input class="tt-input" type="number" placeholder="0" id="fuji" oninput="runCalc()"></span>
+        </div>
+      </div>
+      <div class="table-note">积分加成 = 显现积分 − 5</div>
+    </div>
+    <div class="card result-card" style="margin-bottom:10px">
+      <div class="card-title">计算结果</div>
+      <div class="result-grid">
+        <div class="r-item"><span class="r-label">资源可锻</span><span class="r-num" id="resourceDraws">0</span><span class="r-unit">振</span></div>
+        <div class="r-item"><span class="r-label">御札加成</span><span class="r-num green" id="talismanBonusDraws">0</span><span class="r-unit">振</span></div>
+        <div class="r-item"><span class="r-label">合计可锻</span><span class="r-num" id="totalDraws">0</span><span class="r-unit">振</span></div>
+        <div class="r-item"><span class="r-label" id="gapLabel">保底还需</span><span class="r-num highlight" id="gapNum">1000</span><span class="r-unit">振</span></div>
+      </div>
+    </div>
+    <div class="card primary-card">
+      <div class="card-title">保底进度</div>
+      <div class="input-row"><span class="input-label">当前积分</span><input class="orange-input" type="number" placeholder="0" id="currentPoints" oninput="runCalc()" style="width:130px;font-size:12px"></div>
+      <div class="gray-tip">每振 5 积分 · 满 5000 积分保底 · 共需 1000 振</div>
+      <div class="progress-section">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+        <span class="progress-text" id="progressPercent">0%</span>
+      </div>
+      <div class="result-grid">
+        <div class="r-item"><span class="r-label">已锻</span><span class="r-num" id="drawnCount">0</span><span class="r-unit">振</span></div>
+        <div class="r-item"><span class="r-label">还需</span><span class="r-num highlight" id="remainingDraws">1000</span><span class="r-unit">振</span></div>
+      </div>
+    </div>`;
+  buildFujiToggle();
+}
+
+// ===== 活动统计 =====
+const TALISMAN_BASE = [{name:'梅',display:10},{name:'竹',display:15},{name:'松',display:20}];
+function fullSetBonus(fd) {
+  const b = TALISMAN_BASE.reduce((s,t)=>s+talismanBonus(t.display),0);
+  return Math.floor((b+talismanBonus(fd))/PPD);
+}
+function threeSetBonus() { return Math.floor(TALISMAN_BASE.reduce((s,t)=>s+talismanBonus(t.display),0)/PPD); }
+
+const EVENTS = [
+  {name:'地下城',resources:5088,t:'three',cnt:1},{name:'战扩',resources:9000,t:'full',cnt:1},
+  {name:'海边联队战',resources:8450,t:'full',cnt:2},{name:'巧克力大作战',resources:13500,t:'full',cnt:1},
+  {name:'秘宝之里',resources:5500,t:'three',cnt:1},{name:'夜花',resources:6500,t:'three',cnt:1},
+  {name:'江户城潜入调查',resources:6900,t:'three',cnt:1},
+];
+const OTHER_EVENTS = [
+  {name:'景趣签到',resources:1000,t:'none',cnt:0},{name:'初次限锻',resources:14000,t:'none',cnt:0},
+];
+
+function renderEvents() {
+  const cost = state.costPerDraw, fb = fullSetBonus(60), tb = threeSetBonus();
+  function map(e) {
+    const rd = Math.floor(e.resources/cost);
+    let bd=0, lb='—';
+    if(e.t==='full'){bd=fb*e.cnt;lb=e.cnt+'套';}
+    else if(e.t==='three'){bd=tb*e.cnt;lb=e.cnt+'组';}
+    return {...e,rd,bd,td:rd+bd,lb};
+  }
+  const me = EVENTS.map(map), mo = OTHER_EVENTS.map(map);
+  const n=me.length;
+  const ar=Math.round(me.reduce((s,e)=>s+e.resources,0)/n);
+  const ard=Math.round(me.reduce((s,e)=>s+e.rd,0)/n);
+  const abd=Math.round(me.reduce((s,e)=>s+e.bd,0)/n);
+  const atd=Math.round(me.reduce((s,e)=>s+e.td,0)/n);
+  const rh = e => `<div class="ev-row"><span class="ev-td name">${e.name}</span><span class="ev-td">${e.resources}</span><span class="ev-td talisman">${e.lb}</span><span class="ev-td">${e.rd}振</span><span class="ev-td bonus">${e.bd}振</span><span class="ev-td total">${e.td}振</span></div>`;
+  $('eventsTable').innerHTML = me.map(rh).join('');
+  $('eventsAvg').innerHTML = `<div class="ev-row avg"><span class="ev-td name">平均</span><span class="ev-td">${ar}</span><span class="ev-td talisman">—</span><span class="ev-td">${ard}振</span><span class="ev-td bonus">${abd}振</span><span class="ev-td total">${atd}振</span></div>`;
+  $('otherEventsTable').innerHTML = mo.map(rh).join('');
+}
+
+// ===== 资源规划 =====
+const CARD_BONUS = [0,1500,3000,3000,3000,3000,3000,5000,5000,5000,7000,9000,10000];
+function cardMonthlyBonus(lv) { return CARD_BONUS[lv] ?? 10000; }
+function formatDate(d){return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0');}
+function daysBetween(a,b){return Math.ceil((b-a)/86400000);}
+function addDays(d,n){return new Date(d.getTime()+n*86400000);}
+
+const AVG_EVENT = 8006, AVG_TALISMAN_DRAWS = 14;
+let planDA=0, planDANo=0, planDAWith=0;
+
+function calcPlanning() {
+  const cost=state.costPerDraw, skip=$('skipKenhi').checked, half=$('halfMonthCard').checked;
+  const lv=+$('cardLevel').value, incT=$('includeTalisman').checked;
+  const exp=+$('dailyExpedition').value||0;
+  const dr=skip?1750:2050, mr=skip?1150:2650;
+  const cd=lv*100, cdd=half?15:30, cdt=cd*cdd, cmt=cardMonthlyBonus(lv);
+  let er=AVG_EVENT; if(incT) er=AVG_EVENT+AVG_TALISMAN_DRAWS*cost;
+  const et=exp*30;
+  const gt=dr*30+mr+cdt+cmt+er+et;
+  planDA=Math.round(gt/30);
+  planDANo=Math.round((dr*30+mr+cdt+cmt+AVG_EVENT+et)/30);
+  planDAWith=Math.round((dr*30+mr+cdt+cmt+(AVG_EVENT+AVG_TALISMAN_DRAWS*cost)+et)/30);
+  const gtd=Math.floor(gt/cost);
+
+  $('talismanCheckLabel').innerHTML='活动计入御札折算（平均每次活动+'+AVG_TALISMAN_DRAWS*cost+'/类）';
+  $('planTable').innerHTML =
+    `<div class="plan-row"><span class="plan-label">日常任务</span><span class="plan-formula">${dr} × 30</span><span class="plan-val">${dr*30}</span></div>
+    <div class="plan-row"><span class="plan-label">月常任务</span><span class="plan-formula">${mr} × 1</span><span class="plan-val">${mr}</span></div>
+    <div class="plan-row"><span class="plan-label">月卡每日</span><span class="plan-formula">${lv}级×100 × ${cdd}</span><span class="plan-val">${cdt}</span></div>
+    <div class="plan-row"><span class="plan-label">月卡军备扩充</span><span class="plan-formula">每月一次</span><span class="plan-val">${cmt}</span></div>
+    <div class="plan-row"><span class="plan-label">活动(平均)</span><span class="plan-formula">${incT?'含御札折算':'每类资源'}</span><span class="plan-val">${er}</span></div>
+    <div class="plan-row"><span class="plan-label">每日远征</span><span class="plan-formula">${exp} × 30</span><span class="plan-val">${et}</span></div>
+    <div class="plan-row total"><span class="plan-label">合计</span><span class="plan-formula">可锻 ${gtd} 振</span><span class="plan-val">${gt}</span></div>
+    <div class="plan-row daily-avg"><span class="plan-label">平均每日</span><span class="plan-formula">仅供参考</span><span class="plan-val">${planDA}</span></div>`;
+  calcPeriod(); calcTarget(); save();
+}
+
+function onCustomDaysInput(){ state.customDaysEdited=true; calcPeriod(); save(); }
+
+function calcPeriod() {
+  const cost=state.costPerDraw;
+  const today=new Date(), forge=new Date($('nextForgeDate').value);
+  const duf=Math.max(0,daysBetween(today,forge));
+  const eff=state.customDaysEdited?(+$('customDays').value||0):duf;
+  const da=planDA||0, pr=Math.round(da*eff);
+  const pd=Math.floor(pr/cost);
+  const cr=+$('minResources').value||0;
+  const tb=$('includeTalismanPeriod').checked?globalTalismanResources:0;
+  const ptr=pr+cr+tb, ptd=Math.floor(ptr/cost);
+  const tbt=tb>0?' + '+tb+'(御札)':'';
+  $('daysUntil').textContent='距今还有 '+duf+' 天';
+  if(!state.customDaysEdited) $('customDays').value=duf;
+  $('periodFormula').textContent=eff+'天 × '+da+'/天';
+  $('periodResources').textContent=pr;
+  $('periodDrawsFormula').textContent=pr+' ÷ '+cost;
+  $('periodDraws').textContent=pd+'振';
+  $('periodTotalFormula').textContent=pr+' + '+(cr||0)+tbt;
+  $('periodTotalResources').textContent=ptr;
+  $('periodTotalDrawsFormula').textContent='资源'+ptr;
+  $('periodTotalDraws').textContent=ptd+'振';
+}
+
+function daysToTarget(gap, dailyAvg, today) {
+  if (gap <= 0) return { days: 0, date: '' };
+  const days = Math.ceil(gap / dailyAvg);
+  return { days, date: formatDate(addDays(today, days)) };
+}
+
+function renderTargetSide(suffix, gap, dailyAvg, effectiveCR, tgt, today) {
+  const { days, date } = daysToTarget(gap, dailyAvg, today);
+  const reached = tgt > 0 && effectiveCR >= tgt;
+
+  $('targetFormula' + suffix).textContent = effectiveCR > 0
+    ? '(' + tgt + ' - ' + effectiveCR + ') ÷ ' + dailyAvg + '/天'
+    : tgt + ' ÷ ' + dailyAvg + '/天';
+
+  const daysEl = $('targetDays' + suffix);
+  daysEl.textContent = reached ? '已达成' : days + '天';
+  daysEl.className = 'plan-val' + (reached ? ' reached' : '');
+
+  const showDate = !reached && days > 0;
+  const lineId = 'targetDate' + suffix.replace('Talisman', '') + 'Line';
+  $(lineId).style.display = showDate ? '' : 'none';
+  $('targetDate' + suffix).textContent = '预计 ' + date + ' 达成';
+}
+
+function calcTarget() {
+  const daw = planDAWith || 1, dan = planDANo || daw;
+  const cr = +$('minResources').value || 0;
+  const tgt = +$('targetResources').value || 0;
+  const tb = globalTalismanResources;
+  const today = new Date();
+
+  renderTargetSide('NoTalisman', Math.max(0, tgt - cr), dan, cr, tgt, today);
+  renderTargetSide('WithTalisman', Math.max(0, tgt - (cr + tb)), daw, cr + tb, tgt, today);
+  save();
+}
+
+// ===== 初始化 =====
+function init() {
+  buildCalc();
+  load();
+  if(state.eventsFold){ $('bodyEventsFormula').classList.add('hidden'); $('arrowEventsFormula').textContent='▶'; }
+  if(state.planFold){ $('bodyPlanFormula').classList.add('hidden'); $('arrowPlanFormula').textContent='▶'; }
+
+  buildFormulaToggle('formulaTogglePlan', state.costPerDraw);
+  buildFormulaToggle('formulaToggleEvents', state.costPerDraw);
+  buildFujiToggle();
+  $('costLabelPlan').textContent = state.costPerDraw;
+  $('costLabelEvents').textContent = state.costPerDraw;
+  $('fujiBonus').textContent = state.fujiDisplay-5;
+
+  if(!$('nextForgeDate').value){ $('nextForgeDate').value='2026-07-02'; }
+
+  runCalc(); renderEvents(); calcPlanning();
+}
+
+window.addEventListener('beforeunload', save);
+init();
+</script>
+</body>
+</html>
